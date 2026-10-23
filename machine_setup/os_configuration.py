@@ -188,6 +188,9 @@ def enable_services() -> None:
     if socket.gethostname() != "ognisko":
         shell.run_cmd(f"systemctl enable --now syncthing@{constants.USER}", as_root=True)
 
+    # Logging in (`sudo tailscale up`) is a manual one-time step, the credentials stay in /var/lib/tailscale.
+    shell.run_cmd("systemctl enable --now tailscaled", as_root=True)
+
     # so that the hosts get DNS entries like <hostname>.local in the local subnet
     shell.run_cmd("systemctl enable --now avahi-daemon.service", as_root=True)
 

@@ -4,6 +4,16 @@ set -e
 DRIVE_1=/dev/disk/by-uuid/b44fd9cd-549c-426b-98c1-ba92ef864052
 DRIVE_2=/dev/disk/by-uuid/f04ff4f1-ff44-40fe-80b4-7cccca080049
 
+echo Making sure ognisko is reachable through Tailscale...
+sudo systemctl enable --now tailscaled
+if ! tailscale status > /dev/null; then
+    # One-time login: open the printed URL. Then disable key expiry for ognisko
+    # in https://login.tailscale.com/admin/machines, so it doesn't get logged out after a few months.
+    sudo tailscale up
+fi
+# Tailscale SSH: SSH through the tailnet is authorized with the Tailscale login, no SSH keys needed on the client.
+sudo tailscale set --ssh
+
 echo Making the drives spin down after inactivity...
 sudo hd-idle -a ${DRIVE_1} -i 300
 sudo hd-idle -a ${DRIVE_2} -i 300

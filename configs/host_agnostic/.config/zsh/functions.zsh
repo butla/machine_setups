@@ -95,7 +95,7 @@ function upgrade_ognisko()
     load_ssh_key
     # TODO FIX! Crashes when on the remote we need to activate the SSH agent
     # (when pulling machine_setups on the RPI's side).
-    ssh ognisko.local 'source ~/.zshrc; upgrade'
+    ssh butla@ognisko 'source ~/.zshrc; upgrade'
 }
 
 function record_voice()
