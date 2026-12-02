@@ -1,0 +1,6 @@
+[Unit]
+Description=Commit the session logs and notes in the agent knowledge repositories
+
+[Service]
+Type=oneshot
+ExecStart=%h/bin/agent_knowledge_commit

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# AI-generated with brief review.
+#
+# Commits all changes in the agent knowledge repositories: the session logs and notes from
+# agent_knowledge.py and Claude. A repository that is not on this machine is skipped. Does not push.
+# The commit is signed when gpg-agent has the passphrase (see unlock_secrets). Otherwise it is not signed,
+# because the job has no terminal for the passphrase prompt.
+set -euo pipefail
+
+for repo in ~/development/agent-knowledge-work ~/development/agent-knowledge-life; do
+    [ -d "$repo/.git" ] || continue
+    git -C "$repo" add --all
+    git -C "$repo" diff --cached --quiet && continue
+    message="Add the session logs and notes up to $(date +%F)"
+    git -C "$repo" commit --quiet --message "$message" 2>/dev/null ||
+        git -C "$repo" commit --quiet --no-gpg-sign --message "$message"
+    echo "$repo: $(git -C "$repo" show --stat --format= HEAD | tail -1)"
+done
