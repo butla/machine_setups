@@ -23,6 +23,7 @@ PACMAN_NO_GUI_PACKAGES = {
     "jq",  # JSON processor
     "the_silver_searcher",  # text search in code files
     "git",
+    "glab",  # GitLab CLI (MRs, pipelines, job logs); token from GITLAB_TOKEN
     "nmap",  # network scanner
     "sipcalc",  # network/IP address calculator
     "ranger",  # file manager
