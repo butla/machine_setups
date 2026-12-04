@@ -1,0 +1,12 @@
+# Used by "make setup_machine" after each run (see the Makefile).
+# Keeps the logs of the last 10 runs, named with the time of the run end.
+/var/log/butla_upgrade/butla_upgrade.log {
+    rotate 10
+    dateext
+    dateformat -%Y-%m-%d_%H%M%S
+    # The previous log stays uncompressed: sed can still write the end of the run to it after the rotation.
+    compress
+    delaycompress
+    missingok
+    notifempty
+}

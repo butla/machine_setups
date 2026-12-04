@@ -16,6 +16,7 @@ PACMAN_NO_GUI_PACKAGES = {
     "htop",  # see system resource usage
     "base-devel",  # basic compilers, etc
     "make",
+    "logrotate",  # rotates butla_upgrade.log after each "make setup_machine" run
     "cmake",
     "entr",  # rerunning commands on file changes
     "fd",  # file finder

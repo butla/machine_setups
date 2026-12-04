@@ -5,13 +5,23 @@ SHELL:=/bin/bash
 
 SRC_DIRECTORIES:=machine_setup python_scripts_for_machine tests
 
-LOG_PATH=/var/log
+LOG_DIR=/var/log/butla_upgrade
 
+# The window gets the raw output (progress bars, prompts); the log gets a clean copy.
+# - Only machine_setup runs as root. Its subprocesses (pamac etc.) write directly to the pipe
+#   (shell.run_cmd doesn't capture), and stdin stays the terminal.
+# - 2>&1: the log also gets the Python log messages and the subprocess errors (both go to stderr).
+# - sed, only for the log: removes the terminal escape codes (colors, cursor moves), then keeps only the last redraw
+#   of each line (the text after its last \r). Without this, pamac progress bars made the log 6 GB.
+# - pipefail: make fails when machine_setup fails, not only when tee fails.
+# - logrotate: after each run (also a failed one), it moves the log to a dated file, one for each run,
+#   and deletes the old ones (see butla_upgrade.logrotate). The daily logrotate timer can't do this:
+#   it rotates by time, so one file could have many runs.
+#   LOG_DIR is mine, so logrotate runs as me. As root, it would ignore the config, because root doesn't own it.
 setup_machine:
-	@echo "Ensuring a path for logs: $(LOG_PATH)"
-	@sudo mkdir -p $(LOG_PATH)
-	@# The log keeps only the last redraw of a line (after its last \r): progress bars made it 6 GB.
-	sudo bash -c "python3 -m machine_setup | tee >(sed -u -E 's/\r+$$//; s/.*\r//' >> $(LOG_PATH)/butla_upgrade.log)"
+	sudo install -d -o $(USER) $(LOG_DIR)
+	set -o pipefail; sudo python3 -m machine_setup 2>&1 | tee >(sed -u -E 's/\x1b\[[0-9;?]*[A-Za-z]//g; s/\r+$$//; s/.*\r//' >> $(LOG_DIR)/butla_upgrade.log); \
+		status=$$?; logrotate --force --state $(LOG_DIR)/logrotate-state butla_upgrade.logrotate; exit $$status
 
 setup_development:
 	uv sync
