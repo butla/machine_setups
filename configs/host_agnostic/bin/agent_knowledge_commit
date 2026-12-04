@@ -1,18 +1,34 @@
 #!/usr/bin/env bash
 # AI-generated with brief review.
 #
-# Commits all changes in the agent knowledge repositories: the session logs and notes from
-# agent_knowledge.py and Claude. A repository that is not on this machine is skipped. Does not push.
+# Commits and pushes all changes in the agent knowledge repositories: the session logs and notes from
+# agent_knowledge.py and Claude. A repository that is not on this machine is skipped.
+# Shows the descriptions of the added or changed notes in a desktop notification.
 # The commit is signed when gpg-agent has the passphrase (see unlock_secrets). Otherwise it is not signed,
 # because the job has no terminal for the passphrase prompt.
+# The lock stops parallel sessions (their hooks) from committing at the same time.
 set -euo pipefail
+
+# The `man flock` idiom: open the lock file as descriptor 9 of this shell, then wait for an exclusive lock on it.
+# The lock is on the file, so other processes that use descriptor 9 for other files do not clash with it.
+# The kernel releases the lock when the script exits, also after a crash.
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/agent_knowledge_commit.lock"
+flock 9
 
 for repo in ~/development/agent-knowledge-work ~/development/agent-knowledge-life; do
     [ -d "$repo/.git" ] || continue
     git -C "$repo" add --all
-    git -C "$repo" diff --cached --quiet && continue
-    message="Add the session logs and notes up to $(date +%F)"
-    git -C "$repo" commit --quiet --message "$message" 2>/dev/null ||
-        git -C "$repo" commit --quiet --no-gpg-sign --message "$message"
-    echo "$repo: $(git -C "$repo" show --stat --format= HEAD | tail -1)"
+    if ! git -C "$repo" diff --cached --quiet; then
+        notes=$(git -C "$repo" diff --cached --name-only --diff-filter=AM -- 'notes/*.md' ':!notes/INDEX.md' |
+            xargs -r -I{} sed -n 's/^description: /- /p' "$repo/{}")
+        message="Add the session logs and notes up to $(date +%F)"
+        git -C "$repo" commit --quiet --message "$message" 2>/dev/null ||
+            git -C "$repo" commit --quiet --no-gpg-sign --message "$message"
+        echo "$repo: $(git -C "$repo" show --stat --format= HEAD | tail -1)"
+        if [ -n "$notes" ]; then
+            echo "$notes"
+            notify-send -a "Agent knowledge" "$(basename "$repo") notes" "$notes" || true
+        fi
+    fi
+    git -C "$repo" push --quiet
 done

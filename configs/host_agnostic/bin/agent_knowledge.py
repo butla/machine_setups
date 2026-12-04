@@ -14,10 +14,12 @@ As a hook for SessionEnd, it:
 - copies the log to `sessions/` of the repository of its domain,
 - for the work domain, adds the new task bullets to the DONE section of todo.md (todo_done_add.py),
   in the background, after neovim has no unsaved changes in todo.md,
-- starts a headless Claude (Haiku) that updates `notes/` of the repository from the log and the user's messages.
+- starts a headless Claude (Haiku) that updates `notes/` of the repository from the log and the user's messages,
+  then runs agent_knowledge_commit.
 The background jobs log to ~/.claude/state/agent-knowledge/jobs.log.
 
-agent_knowledge_commit (timer) commits the repositories.
+As a hook for PostToolUse (Write and Edit), it runs agent_knowledge_commit when the file is in a knowledge
+repository, and shows its output (the commit and the descriptions of the changed notes) to the user.
 Headless sessions (`claude -p`, e.g. the note writer itself) are skipped.
 """
 
@@ -35,6 +37,7 @@ STATE_DIR = HOME / ".claude/state/agent-knowledge"
 REPOS = {domain: HOME / f"development/agent-knowledge-{domain}" for domain in ("work", "life")}
 WORK_DIRS = [HOME / "development/bt", HOME / "Documents/notki/bt_2024_work_notes"]
 NOTES_DIR = HOME / "Documents/notki/bt_2024_work_notes"
+COMMIT_SCRIPT = HOME / "bin/agent_knowledge_commit"
 ADD_DONE_COMMAND = "~/bin/nvim_tmux_buffer.py wait todo.md && flock . ~/bin/todo_done_add.py todo.md"
 SKIP_ENV = "AGENT_KNOWLEDGE_NOTE_WRITER"
 MAX_USER_MESSAGES_CHARS = 30_000
@@ -146,14 +149,22 @@ def end(event: dict) -> None:
         "Read,Write,Edit,Glob,Grep",
     ]
     stdin = f"# Session log\n\n{log}\n\n# User messages\n\n{user_messages(event['transcript_path'])}\n"
-    run_in_background(note_writer, repo, stdin, env)
+    # The commit also runs when the note writer fails, for the session log.
+    run_in_background(["bash", "-c", f'"$@"; {COMMIT_SCRIPT}', "bash", *note_writer], repo, stdin, env)
+
+
+def tool_used(event: dict) -> None:
+    file_path = Path(event["tool_input"]["file_path"])
+    if any(file_path.is_relative_to(repo) for repo in REPOS.values()):
+        commit = subprocess.run([COMMIT_SCRIPT], capture_output=True, text=True, check=True)  # noqa: S603
+        print(json.dumps({"systemMessage": commit.stdout}))
 
 
 def main() -> None:
     if os.environ.get("CLAUDE_CODE_ENTRYPOINT") != "cli" or os.environ.get(SKIP_ENV):
         return
     event = json.load(sys.stdin)
-    {"SessionStart": start, "SessionEnd": end}[event["hook_event_name"]](event)
+    {"SessionStart": start, "SessionEnd": end, "PostToolUse": tool_used}[event["hook_event_name"]](event)
 
 
 if __name__ == "__main__":
