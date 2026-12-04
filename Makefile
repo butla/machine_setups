@@ -10,7 +10,8 @@ LOG_PATH=/var/log
 setup_machine:
 	@echo "Ensuring a path for logs: $(LOG_PATH)"
 	@sudo mkdir -p $(LOG_PATH)
-	sudo bash -c "python3 -m machine_setup | tee --append $(LOG_PATH)/butla_upgrade.log"
+	@# The log keeps only the last redraw of a line (after its last \r): progress bars made it 6 GB.
+	sudo bash -c "python3 -m machine_setup | tee >(sed -u -E 's/\r+$$//; s/.*\r//' >> $(LOG_PATH)/butla_upgrade.log)"
 
 setup_development:
 	uv sync
