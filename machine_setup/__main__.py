@@ -79,7 +79,11 @@ def sync_packages() -> None:
 
     with pamac_override.override_pamac_password():
         log.info("Updating the package index and packages...")
-        shell.run_cmd("pamac upgrade")
+        # webkit2gtk and libsoup (the 4.0 and 2.4 ABIs) are AUR packages now, only for Citrix (icaclient selfservice
+        # and the wfica connection dialog). A webkit2gtk build takes many hours, and the installed binaries keep
+        # working, so they don't get updates. Rebuild them only if a library update breaks them.
+        # Also, the libsoup 2.74.3-5 PKGBUILD has an empty "depends" that breaks the pamac dependency resolution.
+        shell.run_cmd("pamac upgrade --ignore webkit2gtk,libsoup")
 
         if shell.check_command_exists("flatpak"):
             log.info("Updating flatpak packages...")
