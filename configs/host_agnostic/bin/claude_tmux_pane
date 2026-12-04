@@ -2,18 +2,17 @@
 # Find the Claude Code process and the tmux pane that it runs in, open a new pane next to it, and watch that pane.
 #
 #   claude_tmux_pane                     prints: claude_pid pane session window window_name
-#   claude_tmux_pane split CMD           opens a pane below Claude's pane, runs CMD in its shell,
-#                                        prints the pane ID and the path of the pane's output log
-#   claude_tmux_pane split --type CMD    the same, but only types CMD: the user presses Enter
-#   claude_tmux_pane watch PANE          prints one line for each event in a pane that `split` opened:
-#                                        an input prompt, an error or warning line, the end of CMD with its exit code.
-#                                        Exits when CMD ends or the pane closes. Without the exit marker of `split`
+#   claude_tmux_pane split [--type] CMD  opens a pane below Claude's pane and does `run` in it
+#   claude_tmux_pane run PANE [--type] CMD
+#                                        runs CMD in the shell of PANE and prints the pane ID and the path of the
+#                                        pane's output log. With --type, it only types CMD: the user presses Enter.
+#   claude_tmux_pane watch PANE          prints one line for each state change of a pane of `run`: waiting for input,
+#                                        the end of CMD with its exit code, the pane closed. It prints no output lines:
+#                                        read the end of the log for them. Without the exit marker of `run`
 #                                        (e.g. a command that the user started), it exits when the shell is idle again.
 set -euo pipefail
 
 EXIT_MARKER="[claude_tmux_pane] exit"
-# Message prefixes and whole words: package names such as perl-error must not match.
-EVENT_PATTERN='(^|\s)(error|warning|fatal):|\bfail(ed|ure)\b|\.pacnew|conflict|corrupt|not found'
 PROMPT_PATTERN='(password[^:]*:|\[[yYnN]/[yYnN]\]|Enter a (selection|number)[^:]*:?|\?)$'
 
 claude_pid() {
@@ -61,10 +60,10 @@ pane_log() {
     echo "/tmp/claude_tmux_pane_${1#%}.log"
 }
 
-# Polls the pane: new complete lines of the log, and the last screen line for an input prompt.
-# Prompts have no newline at the end, so only the screen shows them.
+# Polls the pane: the last screen line for an input prompt (prompts have no newline at the end, so the log does not
+# have them yet), and the end of the log for the exit marker.
 watch_pane() {
-    local pane=$1 log read_lines=0 last_prompt="" ran=false idle_after_run=false command
+    local pane=$1 log last_prompt="" ran=false idle_after_run=false command screen_line exit_line
     log=$(pane_log "$pane")
     touch "$log"
     if [[ $(tmux display-message -p -t "$pane" '#{pane_pipe}') == 0 ]]; then
@@ -75,20 +74,12 @@ watch_pane() {
             echo "pane $pane closed"
             return
         fi
-        local lines new exit_line
-        lines=$(wc -l < "$log")
-        if [[ $lines -gt $read_lines ]]; then
-            new=$(sed -n "$((read_lines + 1)),${lines}p" "$log" | strip_terminal_codes)
-            read_lines=$lines
-            grep -iE "$EVENT_PATTERN" <<< "$new" | grep -vF "$EXIT_MARKER" || true
-            # The typed command line ends with `$?"`, not with the exit code.
-            exit_line=$(grep -F "$EXIT_MARKER " <<< "$new" | grep -E ' [0-9]+$' || true)
-            if [[ -n $exit_line ]]; then
-                echo "$exit_line"
-                return
-            fi
+        # The typed command line ends with `$?"`, not with the exit code.
+        exit_line=$(tail -n 5 "$log" | strip_terminal_codes | grep -F "$EXIT_MARKER " | grep -E ' [0-9]+$' || true)
+        if [[ -n $exit_line ]]; then
+            echo "$exit_line"
+            return
         fi
-        local screen_line
         screen_line=$(tmux capture-pane -p -t "$pane" | grep -v '^\s*$' | tail -1 | sed 's/\s*$//')
         if [[ $screen_line != "$last_prompt" ]] && grep -qiE "$PROMPT_PATTERN" <<< "$screen_line"; then
             echo "waiting for input: $screen_line"
@@ -115,24 +106,30 @@ case "${1:-}" in
         ;;
     split)
         shift
+        read -r _ pane < <(claude_pane)
+        "$0" run "$(tmux split-window -v -d -t "$pane" -P -F '#{pane_id}')" "$@"
+        ;;
+    run)
+        pane=$2
+        shift 2
         enter=Enter
         if [[ ${1:-} == --type ]]; then
             enter=""
             shift
         fi
-        read -r _ pane < <(claude_pane)
-        new_pane=$(tmux split-window -v -d -t "$pane" -P -F '#{pane_id}')
-        log=$(pane_log "$new_pane")
+        log=$(pane_log "$pane")
         : > "$log"
-        tmux pipe-pane -t "$new_pane" "$(pane_log_writer "$new_pane")"
-        tmux send-keys -t "$new_pane" "$*; echo \"$EXIT_MARKER \$?\"" $enter
-        echo "pane=$new_pane log=$log"
+        if [[ $(tmux display-message -p -t "$pane" '#{pane_pipe}') == 0 ]]; then
+            tmux pipe-pane -t "$pane" "$(pane_log_writer "$pane")"
+        fi
+        tmux send-keys -t "$pane" "$*; echo \"$EXIT_MARKER \$?\"" $enter
+        echo "pane=$pane log=$log"
         ;;
     watch)
         watch_pane "$2"
         ;;
     *)
-        sed -n '2,10p' "$0" >&2
+        sed -n '2,12p' "$0" >&2
         exit 2
         ;;
 esac
