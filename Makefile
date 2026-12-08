@@ -8,8 +8,11 @@ SRC_DIRECTORIES:=machine_setup python_scripts_for_machine tests
 LOG_DIR=/var/log/butla_upgrade
 
 # The window gets the raw output (progress bars, prompts); the log gets a clean copy.
-# - Only machine_setup runs as root. Its subprocesses (pamac etc.) write directly to the pipe
-#   (shell.run_cmd doesn't capture), and stdin stays the terminal.
+# - The pipe runs inside sudo, so sudo's output is the terminal. With a pipe as its output, sudo puts the command
+#   in a background process group, and commands run by the script (e.g. "sudo -u butla pamac") then takes the keys.
+#   Root makes the log; logrotate (as butla) still rotates it,
+#   because LOG_DIR owned by butla. machine_setup's subprocesses (pamac etc.) write directly to the pipe
+#   (shell.run_cmd doesn't capture).
 # - 2>&1: the log also gets the Python log messages and the subprocess errors (both go to stderr).
 # - sed, only for the log: removes the terminal escape codes (colors, cursor moves), then keeps only the last redraw
 #   of each line (the text after its last \r). Without this, pamac progress bars made the log 6 GB.
@@ -20,7 +23,7 @@ LOG_DIR=/var/log/butla_upgrade
 #   LOG_DIR is mine, so logrotate runs as me. As root, it would ignore the config, because root doesn't own it.
 setup_machine:
 	sudo install -d -o $(USER) $(LOG_DIR)
-	set -o pipefail; sudo python3 -m machine_setup 2>&1 | tee >(sed -u -E 's/\x1b\[[0-9;?]*[A-Za-z]//g; s/\r+$$//; s/.*\r//' >> $(LOG_DIR)/butla_upgrade.log); \
+	sudo bash -c "set -o pipefail; python3 -m machine_setup 2>&1 | tee >(sed -u -E 's/\x1b\[[0-9;?]*[A-Za-z]//g; s/\r+$$//; s/.*\r//' >> $(LOG_DIR)/butla_upgrade.log)"; \
 		status=$$?; logrotate --force --state $(LOG_DIR)/logrotate-state butla_upgrade.logrotate; exit $$status
 
 setup_development:
