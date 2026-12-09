@@ -194,6 +194,14 @@ def enable_services() -> None:
     # so that the hosts get DNS entries like <hostname>.local in the local subnet
     shell.run_cmd("systemctl enable --now avahi-daemon.service", as_root=True)
 
+    # The GNOME file indexer crawls all of $HOME at each login and takes a full CPU core.
+    # Mask, not disable: D-Bus activation and XDG autostart start a disabled unit.
+    if "gnome" in machine_info.get_desktop_environment():
+        shell.run_cmd(
+            f"systemctl --user --machine={constants.USER}@ mask --now localsearch-3.service",
+            as_root=True,
+        )
+
 
 def setup_user_timers() -> None:
     """
