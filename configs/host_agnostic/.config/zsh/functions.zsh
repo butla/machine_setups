@@ -141,6 +141,14 @@ function passwordgen()
     echo "Password created and copied to clipboard..."
 }
 
+# Paste in a markdown snippet (end with Ctrl+D); puts its HTML into the clipboard (e.g. for Teams).
+# gfm parses lists without a blank line above them.
+function markdown_to_html()
+{
+    pandoc -f gfm -t html | xclip -selection clipboard -t text/html
+    echo "HTML formatted output copied to clipboard..."
+}
+
 # fuzzy finding a file/directory and then going to its location (jumping)
 # TODO maybe should go into the directory if it's selected?
 function fj()

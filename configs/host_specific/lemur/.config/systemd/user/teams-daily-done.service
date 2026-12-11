@@ -1,0 +1,8 @@
+[Unit]
+Description=Post the done.md section of the last work day in the Backend Engineering Daily Teams chat
+# done.md gets the DONE items of the last work day from todo.md in this job.
+After=todo-done-move.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/bin/cron-pane teams-daily-done %h/Documents/notki/bt_2024_work_notes claude-cron /teams-daily-done --strict-mcp-config --mcp-config %h/Documents/notki/bt_2024_work_notes/mcp-servers.json --allowedTools Read mcp__playwright__browser_navigate mcp__playwright__browser_run_code_unsafe mcp__playwright__browser_click mcp__playwright__browser_snapshot mcp__playwright__browser_wait_for mcp__playwright__browser_take_screenshot mcp__playwright__browser_close "Bash(notify-send:*)" "Bash(python3 -I %h/.claude/skills/teams-daily-done/daily_done.py:*)"
