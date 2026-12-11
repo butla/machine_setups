@@ -118,7 +118,7 @@ PACMAN_NO_GUI_PACKAGES = {
     "npm",  # NodeJS package manager. Useful for some tools.
     "nvm",  # NodeJS version management
     "texlive-binextra",  # for generating HTML from Markdown with Pandoc
-    "aws-cli",  # AWS and Digital Ocean CLI
+    "aws-cli-v2",  # for AWS and Digital Ocean CLIs
     "ollama",  # running LLM AI models locally
 }
 
