@@ -28,6 +28,8 @@ sudo mount -t btrfs /dev/mapper/crypt_data_1 ${STORAGE_PATH}
 echo Starting services that need the encrypted data...
 sudo systemctl start syncthing@butla
 sudo systemctl start minidlna.service
+# One-time setup: copy files_to_copy/ognisko/etc/systemd/system/pia-tunnel.service to /etc/systemd/system/
+sudo systemctl start pia-tunnel.service
 systemctl --user start qbittorrent-nox.service
 systemctl --user start claude-resume-sessions.service
 

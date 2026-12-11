@@ -1,0 +1,17 @@
+[Unit]
+Description=PIA WireGuard tunnel for qBittorrent, with a new key at each start
+Wants=network-online.target
+After=network-online.target
+AssertPathExists=/home/butla/data/pia-credentials
+
+# No [Install] section: the credentials are on the encrypted storage,
+# so ognisko_server_startup starts this unit after it mounts the storage.
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Root-only (chmod 600) file with the lines PIA_USER=... and PIA_PASS=...
+EnvironmentFile=/home/butla/data/pia-credentials
+ExecStart=/home/butla/bin/pia_tunnel_up
+ExecStop=/usr/bin/wg-quick down wgpia0
+Restart=on-failure
+RestartSec=30

@@ -1,0 +1,21 @@
+#!/bin/bash
+# Brings up the PIA WireGuard tunnel "wgpia0" with a new key.
+# PIA drops a registered WireGuard key after some time, so a config that is made once stops working.
+# The PIA desktop app uses the same interface name, so the shared qBittorrent.conf binds to the tunnel on every host.
+# Runs as root from pia-tunnel.service.
+# Uses https://github.com/pia-foss/manual-connections, cloned to ~/pia-manual-connections.
+set -euo pipefail
+
+CONF_PATH=/etc/wireguard/wgpia0.conf
+
+wg-quick down wgpia0 2> /dev/null || true
+
+cd /home/butla/pia-manual-connections
+VPN_PROTOCOL=wireguard DISABLE_IPV6=no DIP_TOKEN=no AUTOCONNECT=true PIA_PF=false PIA_DNS=false \
+    PIA_CONNECT=false PIA_CONF_PATH=${CONF_PATH} ./run_setup.sh
+
+# Only the traffic bound to the interface (qBittorrent) goes through the tunnel.
+# The rest of ognisko (LAN, Tailscale, Syncthing) uses the default route of the LAN.
+sed -i '/^\[Interface\]/a Table = off\nPostUp = ip route add default dev %i metric 99999' ${CONF_PATH}
+
+wg-quick up wgpia0
