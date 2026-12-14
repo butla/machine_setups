@@ -203,16 +203,20 @@ def enable_services() -> None:
         )
 
 
+# The service that gets the DNS servers from DHCP on each host where systemd-resolved manages DNS.
+HOSTS_TO_DHCP_SERVICE = {"lemur": "NetworkManager", "ognisko": "dhcpcd"}
+
+
 def use_systemd_resolved() -> None:
     """
     Let systemd-resolved own /etc/resolv.conf, so that each program sets the DNS only for its own interface.
 
-    Without it, PIA (WireGuard) and Tailscale both write /etc/resolv.conf. Tailscale takes the PIA DNS
-    as its upstream, and after PIA disconnects, Tailscale still forwards to it, so no DNS works.
-    NetworkManager and Tailscale check the /etc/resolv.conf link when they start, so they restart after the change.
+    Without it, VPNs (Tailscale, PIA) and DHCP clients all write /etc/resolv.conf and undo each other's changes.
+    After the link change, systemd-resolved restarts first, because it keeps the servers of the old file
+    as global DNS servers. Then the DHCP service and Tailscale restart, because they check the link at start.
     """
-    # TODO check if ognisko needs it too
-    if socket.gethostname() != "lemur":
+    dhcp_service = HOSTS_TO_DHCP_SERVICE.get(socket.gethostname())
+    if dhcp_service is None:
         return
 
     log.info("Ensuring systemd-resolved manages DNS...")
@@ -223,7 +227,8 @@ def use_systemd_resolved() -> None:
     if resolv_conf.is_symlink() and resolv_conf.readlink() == resolved_stub:
         return
     shell.run_cmd(f"ln -sf {resolved_stub} {resolv_conf}", as_root=True)
-    shell.run_cmd("systemctl restart NetworkManager tailscaled", as_root=True)
+    shell.run_cmd("systemctl restart systemd-resolved", as_root=True)
+    shell.run_cmd(f"systemctl restart {dhcp_service} tailscaled", as_root=True)
 
 
 def setup_user_timers() -> None:

@@ -231,8 +231,11 @@ if not _arm_excluded_packages_are_in_list_of_all:
 MAIN_MACHINE_ADDITIONAL_AUR_PACKAGES = {"dropbox", "dropbox-cli", "exodus"}
 MAIN_MACHINE_PACKAGES = FULL_PACKAGES | MAIN_MACHINE_ADDITIONAL_AUR_PACKAGES
 
+# For os_configuration.use_systemd_resolved. It conflicts with openresolv, which lemur has.
+OGNISKO_ADDITIONAL_PACKAGES = {"systemd-resolvconf"}
+
 HOSTS_TO_PACKAGES = {
-    "ognisko": NO_GUI_PACKAGES - NOT_PRESENT_IN_MANJARO_ARM_PACKAGES,
+    "ognisko": (NO_GUI_PACKAGES - NOT_PRESENT_IN_MANJARO_ARM_PACKAGES) | OGNISKO_ADDITIONAL_PACKAGES,
     "alien": MAIN_MACHINE_PACKAGES,
     "lemur": MAIN_MACHINE_PACKAGES | WORK_PACKAGES,
 }
