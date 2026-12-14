@@ -1,0 +1,7 @@
+[Unit]
+Description=Chromium for the Playwright MCP servers of the Claude Code sessions
+# No [Install] section: ~/bin/playwright-mcp-cdp starts the service when a Claude Code session needs it.
+# The browser stays open when the sessions end, so its logins stay. The debugging port is on localhost only.
+
+[Service]
+ExecStart=/usr/bin/chromium --remote-debugging-port=9222 --user-data-dir=%h/.cache/ms-playwright/claude-profile

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Runs the Playwright MCP server (stdio) on the Chromium of playwright-chromium.service.
+# Starts the service if it does not run, so that all Claude Code sessions share one browser and its logins.
+#
+# Usage (MCP server command): playwright-mcp-cdp [playwright-mcp arguments...]
+set -euo pipefail
+
+endpoint=http://127.0.0.1:9222
+
+# stdout is the MCP channel, so the messages go to stderr.
+systemctl --user start playwright-chromium.service >&2
+for _ in {1..30}; do
+    if curl --silent --fail --output /dev/null "$endpoint/json/version"; then
+        exec playwright-mcp --cdp-endpoint "$endpoint" "$@"
+    fi
+    sleep 1
+done
+echo "Chromium did not open $endpoint in 30 s. Read: journalctl --user -u playwright-chromium" >&2
+exit 1
