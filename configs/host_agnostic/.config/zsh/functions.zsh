@@ -279,3 +279,19 @@ function avi_to_mp4()
     local output="${input:r}.mp4"
     ffmpeg -i "$input" -c:v libx264 -c:a aac "$output"
 }
+
+# Reopens in tmux session 0 the Claude Code sessions that a crash or a reboot killed.
+# ~/.claude/hooks/session-marker.sh keeps a marker for each open session; a marker from before the boot is a dead session.
+# The resumed session writes a new marker, so a second run does not open it again.
+function claude-resurrect()
+{
+    local boot marker id cwd window started
+    boot=$(date -d "$(uptime -s)" +%s)
+    for marker in ~/.claude/open-sessions/*.json(N); do
+        IFS=$'\t' read -r id cwd window started < <(jq -r '[.session_id, .cwd, .tmux_window, .started] | @tsv' "$marker")
+        (( $(date -d "$started" +%s) < boot )) || continue
+        window=${${window#*:}:-claude}
+        tmux new-window -d -t 0: -n "$window" -c "$cwd" "claude --resume $id; exec zsh"
+        echo "Resumed $id in window $window ($cwd)"
+    done
+}
