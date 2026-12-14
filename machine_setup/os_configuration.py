@@ -203,6 +203,29 @@ def enable_services() -> None:
         )
 
 
+def use_systemd_resolved() -> None:
+    """
+    Let systemd-resolved own /etc/resolv.conf, so that each program sets the DNS only for its own interface.
+
+    Without it, PIA (WireGuard) and Tailscale both write /etc/resolv.conf. Tailscale takes the PIA DNS
+    as its upstream, and after PIA disconnects, Tailscale still forwards to it, so no DNS works.
+    NetworkManager and Tailscale check the /etc/resolv.conf link when they start, so they restart after the change.
+    """
+    # TODO check if ognisko needs it too
+    if socket.gethostname() != "lemur":
+        return
+
+    log.info("Ensuring systemd-resolved manages DNS...")
+    shell.run_cmd("systemctl enable --now systemd-resolved", as_root=True)
+
+    resolv_conf = Path("/etc/resolv.conf")
+    resolved_stub = Path("/run/systemd/resolve/stub-resolv.conf")
+    if resolv_conf.is_symlink() and resolv_conf.readlink() == resolved_stub:
+        return
+    shell.run_cmd(f"ln -sf {resolved_stub} {resolv_conf}", as_root=True)
+    shell.run_cmd("systemctl restart NetworkManager tailscaled", as_root=True)
+
+
 def setup_user_timers() -> None:
     """
     Enable the systemd user timers (periodic jobs) from the configs.
