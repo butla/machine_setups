@@ -1,0 +1,304 @@
+#!/usr/bin/env -S uv run --quiet --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["websocket-client>=1.9.2,<2"]
+# ///
+"""AI-generated with brief review.
+
+Runs mcp-atlassian (stdio MCP server) for BT Jira and for Confluence behind Zscaler Private Access (ZPA).
+
+The Confluence API needs the ZPA session cookies (`pc<tenant>`, `pd<tenant>`) of a browser sign-in,
+plus the PAT bearer token. This script reads them from the Chromium of playwright-chromium.service
+(see ~/bin/playwright-mcp-cdp) over CDP and gives them to mcp-atlassian in CONFLUENCE_CUSTOM_HEADERS.
+Without valid cookies, it opens the ZPA sign-in page in that browser and starts mcp-atlassian anyway,
+so that Jira works. When new valid cookies appear (after a sign-in), it restarts mcp-atlassian
+and replays the MCP `initialize` handshake to it, so that the MCP client does not see the restart.
+
+The Confluence server does not send its intermediate certificate, so the script gives mcp-atlassian
+a CA bundle (system bundle + that certificate) in SSL_CERT_FILE.
+
+Usage (MCP server command): mcp-atlassian-zta
+Environment: the mcp-atlassian variables (CONFLUENCE_URL, CONFLUENCE_PERSONAL_TOKEN, JIRA_URL, ...).
+"""
+
+import json
+import logging
+import os
+from pathlib import Path
+import re
+import signal
+import ssl
+import subprocess
+import sys
+import threading
+import time
+from typing import Any
+import urllib.error
+import urllib.parse
+import urllib.request
+
+import websocket
+
+CDP_ENDPOINT = "http://127.0.0.1:9222"
+MCP_ATLASSIAN = Path.home() / ".local/bin/mcp-atlassian"
+# The ZPA cookies of the application domain. The "_legacy" copies are not necessary.
+ZPA_COOKIE_NAME = re.compile(r"^p[cd][A-Za-z0-9]+$")
+POLL_WITHOUT_SESSION_S = 10
+POLL_WITH_SESSION_S = 300
+RESTART_WAIT_FOR_REQUESTS_S = 120
+REINIT_ID = "mcp-atlassian-zta-reinit"
+# "GeoTrust TLS RSA CA G1", from http://cacerts.geotrust.com/GeoTrustTLSRSACAG1.crt (valid to 2027-11-02).
+INTERMEDIATE_CERT = """-----BEGIN CERTIFICATE-----
+MIIEjTCCA3WgAwIBAgIQDQd4KhM/xvmlcpbhMf/ReTANBgkqhkiG9w0BAQsFADBh
+MQswCQYDVQQGEwJVUzEVMBMGA1UEChMMRGlnaUNlcnQgSW5jMRkwFwYDVQQLExB3
+d3cuZGlnaWNlcnQuY29tMSAwHgYDVQQDExdEaWdpQ2VydCBHbG9iYWwgUm9vdCBH
+MjAeFw0xNzExMDIxMjIzMzdaFw0yNzExMDIxMjIzMzdaMGAxCzAJBgNVBAYTAlVT
+MRUwEwYDVQQKEwxEaWdpQ2VydCBJbmMxGTAXBgNVBAsTEHd3dy5kaWdpY2VydC5j
+b20xHzAdBgNVBAMTFkdlb1RydXN0IFRMUyBSU0EgQ0EgRzEwggEiMA0GCSqGSIb3
+DQEBAQUAA4IBDwAwggEKAoIBAQC+F+jsvikKy/65LWEx/TMkCDIuWegh1Ngwvm4Q
+yISgP7oU5d79eoySG3vOhC3w/3jEMuipoH1fBtp7m0tTpsYbAhch4XA7rfuD6whU
+gajeErLVxoiWMPkC/DnUvbgi74BJmdBiuGHQSd7LwsuXpTEGG9fYXcbTVN5SATYq
+DfbexbYxTMwVJWoVb6lrBEgM3gBBqiiAiy800xu1Nq07JdCIQkBsNpFtZbIZhsDS
+fzlGWP4wEmBQ3O67c+ZXkFr2DcrXBEtHam80Gp2SNhou2U5U7UesDL/xgLK6/0d7
+6TnEVMSUVJkZ8VeZr+IUIlvoLrtjLbqugb0T3OYXW+CQU0kBAgMBAAGjggFAMIIB
+PDAdBgNVHQ4EFgQUlE/UXYvkpOKmgP792PkA76O+AlcwHwYDVR0jBBgwFoAUTiJU
+IBiV5uNu5g/6+rkS7QYXjzkwDgYDVR0PAQH/BAQDAgGGMB0GA1UdJQQWMBQGCCsG
+AQUFBwMBBggrBgEFBQcDAjASBgNVHRMBAf8ECDAGAQH/AgEAMDQGCCsGAQUFBwEB
+BCgwJjAkBggrBgEFBQcwAYYYaHR0cDovL29jc3AuZGlnaWNlcnQuY29tMEIGA1Ud
+HwQ7MDkwN6A1oDOGMWh0dHA6Ly9jcmwzLmRpZ2ljZXJ0LmNvbS9EaWdpQ2VydEds
+b2JhbFJvb3RHMi5jcmwwPQYDVR0gBDYwNDAyBgRVHSAAMCowKAYIKwYBBQUHAgEW
+HGh0dHBzOi8vd3d3LmRpZ2ljZXJ0LmNvbS9DUFMwDQYJKoZIhvcNAQELBQADggEB
+AIIcBDqC6cWpyGUSXAjjAcYwsK4iiGF7KweG97i1RJz1kwZhRoo6orU1JtBYnjzB
+c4+/sXmnHJk3mlPyL1xuIAt9sMeC7+vreRIF5wFBC0MCN5sbHwhNN1JzKbifNeP5
+ozpZdQFmkCo+neBiKR6HqIA+LMTMCMMuv2khGGuPHmtDze4GmEGZtYLyF8EQpa5Y
+jPuV6k2Cr/N3XxFpT3hRpt/3usU/Zb9wfKPtWpoznZ4/44c1p9rzFcZYrWkj3A+7
+TNBJE0GmP2fhXhP1D/XVfIW/h0yCJGEiV9Glm/uGOa3DXHlmbAcxSyCRraG+ZBkA
+7h4SeM6Y8l/7MBRpPCz6l8Y=
+-----END CERTIFICATE-----
+"""
+
+# stdout is the MCP channel, so the log goes to stderr (Claude Code keeps it in the MCP logs).
+logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="mcp-atlassian-zta: %(message)s")
+log = logging.getLogger(__name__)
+
+
+def write_ca_bundle() -> Path:
+    bundle = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "mcp-atlassian-zta-ca-bundle.pem"
+    system_bundle = Path(ssl.get_default_verify_paths().cafile or "/etc/ssl/certs/ca-certificates.crt")
+    bundle.write_text(system_bundle.read_text() + INTERMEDIATE_CERT)
+    return bundle
+
+
+def start_browser() -> None:
+    subprocess.run(["systemctl", "--user", "start", "playwright-chromium.service"], stdout=sys.stderr, check=False)
+    for _ in range(10):
+        try:
+            cdp_json("/json/version")
+            return
+        except OSError:
+            time.sleep(1)
+
+
+def cdp_json(path: str, method: str = "GET") -> Any:
+    request = urllib.request.Request(f"{CDP_ENDPOINT}{path}", method=method)
+    with urllib.request.urlopen(request, timeout=5) as response:
+        return json.load(response)
+
+
+def browser_zpa_cookies(confluence_url: str) -> dict[str, str]:
+    """Raises OSError when the browser does not run."""
+    browser_ws = cdp_json("/json/version")["webSocketDebuggerUrl"]
+    connection = websocket.create_connection(browser_ws, timeout=5)
+    try:
+        connection.send(json.dumps({"id": 1, "method": "Storage.getCookies"}))
+        cookies = json.loads(connection.recv())["result"]["cookies"]
+    finally:
+        connection.close()
+    host = urllib.parse.urlsplit(confluence_url).hostname or ""
+    return {
+        cookie["name"]: cookie["value"]
+        for cookie in cookies
+        if host.endswith(cookie["domain"].lstrip(".")) and ZPA_COOKIE_NAME.match(cookie["name"])
+    }
+
+
+def cookie_header(cookies: dict[str, str]) -> str:
+    return "; ".join(f"{name}={value}" for name, value in sorted(cookies.items()))
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args: object, **kwargs: object) -> None:
+        return None
+
+
+def zpa_session_valid(confluence_url: str, cookies: dict[str, str], ca_bundle: Path) -> bool:
+    """ZPA redirects to its sign-in without a valid session. Other redirects and errors come from Confluence."""
+    request = urllib.request.Request(
+        f"{confluence_url.rstrip('/')}/rest/api/user/current",
+        headers={
+            "Cookie": cookie_header(cookies),
+            "Authorization": f"Bearer {os.environ['CONFLUENCE_PERSONAL_TOKEN']}",
+        },
+    )
+    opener = urllib.request.build_opener(
+        _NoRedirect, urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile=ca_bundle))
+    )
+    try:
+        with opener.open(request, timeout=15):
+            return True
+    except urllib.error.HTTPError as error:
+        location = error.headers.get("Location", "")
+        if "zpa-auth.net" in location:
+            return False
+        log.info("Confluence answered HTTP %s %s. Check CONFLUENCE_PERSONAL_TOKEN on a 401.", error.code, location)
+        return True
+
+
+def valid_zpa_cookies(confluence_url: str, ca_bundle: Path) -> dict[str, str]:
+    """Returns no cookies when the browser does not run or has no valid ZPA session."""
+    try:
+        cookies = browser_zpa_cookies(confluence_url)
+        if cookies and zpa_session_valid(confluence_url, cookies, ca_bundle):
+            return cookies
+    except (OSError, websocket.WebSocketException) as error:
+        log.info("Cannot read or check the browser cookies: %s", error)
+    return {}
+
+
+def open_sign_in(confluence_url: str) -> None:
+    """Opens the Confluence URL (it redirects to the ZPA sign-in), unless a ZPA sign-in tab is open."""
+    try:
+        if any("zpa-auth.net" in tab.get("url", "") for tab in cdp_json("/json/list")):
+            return
+        cdp_json(f"/json/new?{confluence_url}", method="PUT")
+        log.info("Opened the Zscaler sign-in in the browser. Sign in to give Confluence access.")
+    except OSError as error:
+        log.info("Cannot open the Zscaler sign-in in the browser: %s", error)
+
+
+class McpProxy:
+    """Forwards the MCP stdio messages to an mcp-atlassian child process that can be replaced."""
+
+    def __init__(self, env: dict[str, str]) -> None:
+        self._lock = threading.Condition()
+        self._pending: set[object] = set()  # IDs of client requests without a response
+        self._handshake: list[bytes] = []  # the client's initialize request and initialized notification
+        self._reinit_done = threading.Event()
+        self._child = self._start_child(env)
+
+    def _start_child(self, env: dict[str, str]) -> subprocess.Popen[bytes]:
+        child = subprocess.Popen([MCP_ATLASSIAN], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
+        threading.Thread(target=self._forward_child_output, args=(child,), daemon=True).start()
+        return child
+
+    def _forward_child_output(self, child: subprocess.Popen[bytes]) -> None:
+        assert child.stdout
+        for line in child.stdout:
+            message = _parse(line)
+            if message.get("id") == REINIT_ID:
+                self._reinit_done.set()
+                continue
+            if "method" not in message:
+                with self._lock:
+                    self._pending.discard(message.get("id"))
+                    self._lock.notify_all()
+            sys.stdout.buffer.write(line)
+            sys.stdout.buffer.flush()
+        if child is self._child:
+            log.info("mcp-atlassian exited with code %s", child.wait())
+            os._exit(child.returncode or 0)
+
+    def forward_client_input(self) -> None:
+        for line in sys.stdin.buffer:
+            message = _parse(line)
+            with self._lock:
+                if message.get("method") in ("initialize", "notifications/initialized"):
+                    self._handshake.append(line)
+                if "method" in message and "id" in message:
+                    self._pending.add(message["id"])
+                _send(self._child, line)
+        assert self._child.stdin
+        self._child.stdin.close()
+        sys.exit(self._child.wait())
+
+    def restart(self, env: dict[str, str]) -> None:
+        """Replaces the child when no client request is pending. Client input waits for the new child."""
+        with self._lock:
+            # A request without a response (e.g. a cancelled one) must not block the restart for ever.
+            self._lock.wait_for(lambda: not self._pending, timeout=RESTART_WAIT_FOR_REQUESTS_S)
+            self._pending.clear()
+            old_child = self._child
+            new_child = self._start_child(env)
+            self._reinit_done.clear()
+            for line in self._handshake:
+                message = _parse(line)
+                if message.get("method") == "initialize":
+                    _send(new_child, json.dumps({**message, "id": REINIT_ID}).encode() + b"\n")
+                    self._reinit_done.wait(timeout=60)
+                else:
+                    _send(new_child, line)
+            self._child = new_child
+        old_child.terminate()
+        log.info("Restarted mcp-atlassian with the new Zscaler session cookies.")
+
+    def terminate(self) -> None:
+        self._child.terminate()
+
+
+def _send(child: subprocess.Popen[bytes], line: bytes) -> None:
+    assert child.stdin
+    child.stdin.write(line)
+    child.stdin.flush()
+
+
+def _parse(line: bytes) -> dict:
+    try:
+        message = json.loads(line)
+    except ValueError:
+        return {}
+    return message if isinstance(message, dict) else {}
+
+
+def child_env(cookies: dict[str, str], ca_bundle: Path) -> dict[str, str]:
+    env = {**os.environ, "SSL_CERT_FILE": str(ca_bundle)}
+    if cookies:
+        env["CONFLUENCE_CUSTOM_HEADERS"] = f"Cookie={cookie_header(cookies)}"
+    return env
+
+
+def watch_session(proxy: McpProxy, confluence_url: str, ca_bundle: Path, cookies: dict[str, str]) -> None:
+    sign_in_opened = False
+    while True:
+        if cookies:
+            sign_in_opened = False
+        elif not sign_in_opened:
+            open_sign_in(confluence_url)
+            sign_in_opened = True
+        time.sleep(POLL_WITH_SESSION_S if cookies else POLL_WITHOUT_SESSION_S)
+        new_cookies = valid_zpa_cookies(confluence_url, ca_bundle)
+        if new_cookies and new_cookies != cookies:
+            proxy.restart(child_env(new_cookies, ca_bundle))
+        elif not new_cookies and cookies:
+            log.info("The Zscaler session is not valid any more.")
+        cookies = new_cookies
+
+
+def main() -> None:
+    confluence_url = os.environ["CONFLUENCE_URL"]
+    ca_bundle = write_ca_bundle()
+    start_browser()
+    cookies = valid_zpa_cookies(confluence_url, ca_bundle)
+    log.info("Starting mcp-atlassian %s Zscaler session cookies.", "with" if cookies else "without")
+    proxy = McpProxy(child_env(cookies, ca_bundle))
+
+    def stop(*_: object) -> None:
+        proxy.terminate()
+        sys.exit(0)
+
+    signal.signal(signal.SIGTERM, stop)
+    threading.Thread(target=watch_session, args=(proxy, confluence_url, ca_bundle, cookies), daemon=True).start()
+    proxy.forward_client_input()
+
+
+if __name__ == "__main__":
+    main()
