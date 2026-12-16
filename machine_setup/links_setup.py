@@ -9,6 +9,7 @@ import logging
 from pathlib import Path
 import platform
 import re
+import subprocess
 from typing import TYPE_CHECKING
 
 from machine_setup import machine_info, shell
@@ -55,6 +56,8 @@ def set_up_links(source_dir: Path, target_dir: Path) -> None:
     files_to_link = [path for path in files_and_dirs_to_link if _should_set_up_link(path)]
     if not files_to_link:
         return
+    ignored_files = _get_git_ignored_files(files_to_link, source_dir)
+    files_to_link = [path for path in files_to_link if path not in ignored_files]
 
     links_to_create = _get_links_to_set_up(
         files_to_link=files_to_link,
@@ -77,6 +80,27 @@ def set_up_links(source_dir: Path, target_dir: Path) -> None:
 def _should_set_up_link(path: Path) -> bool:
     """Given a path in a source directory, says whether a link for it should be created in the target directory."""
     return path.is_file() and path.suffix != ".pyc" and "tests/" not in str(path)
+
+
+def _get_git_ignored_files(paths: list[Path], repo_dir: Path) -> set[Path]:
+    """
+    Files that Git ignores (e.g. tool caches) aren't configuration, so they don't get links.
+
+    The setup runs as root, in a repository that root doesn't own, so `safe.directory` stops Git refusing to work.
+    """
+    result = subprocess.run(
+        ["git", "-c", "safe.directory=*", "check-ignore", "-z", "--stdin"],  # noqa: S607
+        cwd=repo_dir,
+        input="\0".join(str(path) for path in paths),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    # 0: some paths are ignored, 1: none are.
+    if result.returncode not in (0, 1):
+        message = f"git check-ignore failed in {repo_dir}: {result.stderr}"
+        raise RuntimeError(message)
+    return {Path(path) for path in result.stdout.split("\0") if path}
 
 
 @dataclass

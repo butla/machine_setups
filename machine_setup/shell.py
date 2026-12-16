@@ -22,7 +22,9 @@ def run_cmd(
     as_root: bool = False,
 ) -> subprocess.CompletedProcess:
     """
-    Run a shell command.
+    Run a shell command. Its output goes to the terminal, not to the caller.
+
+    For a command whose output the code needs, call `subprocess.run` directly.
 
     Args:
     ----

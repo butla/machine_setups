@@ -1,4 +1,5 @@
 from pathlib import Path
+import subprocess
 
 import pytest
 
@@ -9,6 +10,8 @@ from machine_setup.links_setup import BACKUP_SUFFIX, set_up_links
 def source_dir(tmp_path: Path) -> Path:
     path = tmp_path / "source"
     path.mkdir()
+    # The config sources are always directories in a Git repo.
+    subprocess.run(["git", "init", "--quiet", tmp_path], check=True)  # noqa: S603, S607
     return path
 
 
@@ -28,10 +31,14 @@ def test_setup_links_creates_the_correct_links(source_dir: Path, target_dir: Pat
         "b_dir/c_dir/ccc.conf",
         "b_dir/c_dir/ddd",
     ]
+    git_ignored_dir = "f_dir/.some_cache"
     source_files_that_should_not_have_links = [
         "tests/eee.py",
         "d_dir/tests/fff.py",
+        f"{git_ignored_dir}/ggg.json",
     ]
+    (source_dir / ".gitignore").write_text(f"{git_ignored_dir}/\n")
+    source_file_that_should_have_links.append(".gitignore")
 
     # create the source files
     for path_str in source_file_that_should_have_links + source_files_that_should_not_have_links:
