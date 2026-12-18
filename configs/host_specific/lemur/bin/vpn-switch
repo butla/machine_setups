@@ -1,0 +1,45 @@
+#!/bin/bash
+# Switch lemur between Zscaler Client Connector (BT) and Tailscale.
+#
+# They cannot run together: the Zscaler tunnel uses 100.64.0.0/16 (DNS server 100.64.0.2), which is in
+# the Tailscale CGNAT range 100.64.0.0/10. Tailscale (netfilter mode "on") drops packets from that range
+# that do not come from tailscale0, so all DNS lookups fail and the Zscaler tunnel stays "connecting".
+#
+# Usage: vpn-switch [zscaler | tailscale | status]
+# Without an argument, it switches to the one that does not run now (Zscaler when tailscaled is active).
+set -euo pipefail
+
+status() {
+	printf 'tailscaled: %s\n' "$(systemctl is-active tailscaled || true)"
+	printf 'zsaservice: %s, zstunnel: %s, ZSTray: %s\n' \
+		"$(systemctl is-active zsaservice || true)" \
+		"$(systemctl is-active zstunnel || true)" \
+		"$(systemctl --user is-active ZSTray || true)"
+	if timeout 5 getent hosts example.com >/dev/null; then echo "DNS: ok"; else echo "DNS: FAILED"; fi
+}
+
+target="${1:-}"
+if [ -z "$target" ]; then
+	if systemctl is-active -q tailscaled; then target=zscaler; else target=tailscale; fi
+	echo "Switching to $target"
+fi
+
+case "$target" in
+	zscaler)
+		sudo systemctl stop tailscaled
+		sudo systemctl start zsaservice
+		systemctl --user start ZSTray
+		;;
+	tailscale)
+		systemctl --user stop ZSTray
+		sudo systemctl stop zsaservice zstunnel
+		sudo systemctl start tailscaled
+		;;
+	status) ;;
+	*)
+		echo "Usage: $(basename "$0") [zscaler | tailscale | status]" >&2
+		exit 2
+		;;
+esac
+sleep 3
+status
