@@ -142,7 +142,9 @@ PACMAN_GUI_PACKAGES = {
     "arandr",  # displays' manager
     "brave-browser",  # my preferred browser
     "meld",  # visual diff tool
-    "keepassxc",  # a password manager
+    # A password manager. Not in this repo: Security/QuickUnlock=false in ~/.local/state/keepassxc/keepassxc.ini
+    # (a local setting: KeePassXC 2.8 ignores it in ~/.config). Without it, unlock asks for the login password.
+    "keepassxc",
     "pix",  # a good image viewer
     "gimp",  # image editor
     "digikam",  # a photo manager
