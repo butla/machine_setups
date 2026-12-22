@@ -1,0 +1,6 @@
+[Unit]
+Description=Add the unsolved bugs of the team that are not in a sprint to the current sprint
+
+[Service]
+Type=oneshot
+ExecStart=%h/bin/cron-pane jira-bugs-to-sprint %h/Documents/notki/bt_2024_work_notes %h/.claude/skills/jira-bugs-to-sprint/jira_bugs_to_sprint.py --act
