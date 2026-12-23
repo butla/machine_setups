@@ -3,4 +3,7 @@ Description=Add the unsolved bugs of the team that are not in a sprint to the cu
 
 [Service]
 Type=oneshot
+# After a wake from sleep, the timer fires before the Wi-Fi and the Zscaler DNS are up. Wait up to 2 minutes for Jira.
+# "-": when Jira stays unreachable, the job still runs, so that cron-pane reports the failure.
+ExecStartPre=-/usr/bin/curl --silent --show-error --output /dev/null --max-time 10 --retry 24 --retry-delay 5 --retry-max-time 120 --retry-all-errors https://gfd.jira.bt.com
 ExecStart=%h/bin/cron-pane jira-bugs-to-sprint %h/Documents/notki/bt_2024_work_notes %h/.claude/skills/jira-bugs-to-sprint/jira_bugs_to_sprint.py --act
