@@ -280,16 +280,25 @@ function avi_to_mp4()
     ffmpeg -i "$input" -c:v libx264 -c:a aac "$output"
 }
 
-# Reopens in tmux session 0 the Claude Code sessions that a crash or a reboot killed.
-# ~/.claude/hooks/session-marker.sh keeps a marker for each open session; a marker from before the boot is a dead session.
-# The resumed session writes a new marker, so a second run does not open it again.
+# Reopens in tmux session 0 the Claude Code sessions that a crash, a reboot or the end of tmux killed.
+# ~/.claude/hooks/session-marker.sh keeps a marker for each open session. ~/.claude/sessions/ has a file for each process,
+# so a marker without a running process is a dead session. A second run does not open the resumed sessions again.
 function claude-resurrect()
 {
-    local boot marker id cwd window started
-    boot=$(date -d "$(uptime -s)" +%s)
+    local marker registry id cwd window pid
+    local -a running transcripts
+    for registry in ~/.claude/sessions/*.json(N); do
+        IFS=$'\t' read -r pid id < <(jq -r '[.pid, .sessionId] | @tsv' "$registry")
+        kill -0 "$pid" 2>/dev/null && running+=("$id")
+    done
     for marker in ~/.claude/open-sessions/*.json(N); do
-        IFS=$'\t' read -r id cwd window started < <(jq -r '[.session_id, .cwd, .tmux_window, .started] | @tsv' "$marker")
-        (( $(date -d "$started" +%s) < boot )) || continue
+        IFS=$'\t' read -r id cwd window < <(jq -r '[.session_id, .cwd, .tmux_window] | @tsv' "$marker")
+        (( ${running[(Ie)$id]} )) && continue
+        transcripts=(~/.claude/projects/*/"$id".jsonl(N))
+        if (( ! $#transcripts )); then
+            echo "Skipped $id: no transcript. Stale marker: $marker"
+            continue
+        fi
         window=${${window#*:}:-claude}
         tmux new-window -d -t 0: -n "$window" -c "$cwd" "claude --resume $id; exec zsh"
         echo "Resumed $id in window $window ($cwd)"
