@@ -94,6 +94,9 @@ export PAGER="less -F -X"
 # npm blocks the puppeteer postinstall script that would download its own browser.
 export PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 
+# Loading custom cow files for cowsay, in addition to the default ones.
+export COWPATH=$HOME/.config/cowsay
+
 ## Options section (listed under `man zshoptions`)
 setopt always_to_end
 setopt auto_cd
