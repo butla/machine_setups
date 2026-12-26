@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# AI-generated with brief review.
+#
+# Makes sure that a tmux session exists. If it is missing, opens a kitty window that runs it.
+#
+# kitty gets its own systemd scope. Without it, a tmux server that a systemd job starts belongs to the service
+# of the job, and systemd kills the server when the job ends.
+# The window runs an interactive zsh, so tmux gets the same environment as in a window that the user opens.
+#
+# Usage: tmux_session_ensure <session name>
+set -euo pipefail
+
+session=$1
+
+# Jobs that start at the same time must not both open a window.
+exec {lock}>"${XDG_RUNTIME_DIR:-/run/user/$UID}/tmux-session-ensure.lock"
+flock $lock
+tmux has-session -t "=$session" 2>/dev/null && exit
+
+systemd-run --user --scope --quiet --collect \
+    kitty zsh -ic "tmux new-session -s ${session@Q}; exec zsh" </dev/null &>/dev/null {lock}>&- &
+for _ in {1..150}; do
+    tmux has-session -t "=$session" 2>/dev/null && exit
+    sleep 0.2
+done
+echo "FAILED: no tmux session $session 30 s after the start of kitty" >&2
+exit 1

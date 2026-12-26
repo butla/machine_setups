@@ -6,12 +6,13 @@
 #
 # Each job has one pane in the "cron-outputs" window of tmux session 0.
 # The pane follows the journal of the job for the current day, so reruns on the same day add to the same pane.
-# On a new day the pane starts again. When the window or the session is missing, the job creates it.
+# On a new day the pane starts again. When the window or the session is missing, the job creates it
+# (tmux_session_ensure opens a kitty window for the session).
 # At the end, it sends a desktop notification only if there is something to report: the text of a
 # "Changes:" line (except "none") and the indented lines below it, and the failure line of the command.
 #
 # The tmux setup runs under a flock, so that jobs that start at the same time do not both create
-# the session or the window. The kernel releases the lock when the process stops, also on a crash or kill.
+# the window. The kernel releases the lock when the process stops, also on a crash or kill.
 #
 # Usage: cron-pane <job name> <working directory> <command> [arguments...]
 set -euo pipefail
@@ -19,20 +20,21 @@ set -euo pipefail
 job=$1 workdir=$2
 shift 2
 
+session=0
+# Before the exports below, so that they do not go into the environment of the tmux server.
+~/bin/tmux_session_ensure $session
+
 source ~/.config/zsh/work_config.zsh
 export PATH=$HOME/.local/bin:$HOME/bin:/usr/local/bin:/usr/bin:/bin
 export DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user/$UID/bus}
 export PYTHONUNBUFFERED=1
 
-session=0
 window=cron-outputs
 today=$(date +%F)
 follow="journalctl --follow --no-tail --identifier=${(q)job} --since=$today --output=short"
 
 exec {tmux_lock}>${XDG_RUNTIME_DIR:-/run/user/$UID}/cron-pane-tmux.lock
 flock $tmux_lock
-# Without the lock descriptor, so that the tmux server does not hold the lock after the job.
-tmux has-session -t "=$session" 2>/dev/null || tmux new-session -d -s $session {tmux_lock}>&-
 pane=$(tmux list-panes -s -t "=$session" -F '#{pane_id} #{@cron_job}' | awk -v job=$job '$2 == job {print $1; exit}')
 if [[ -z $pane ]]; then
     window_id=$(tmux list-windows -t "=$session" -F '#{window_id} #{window_name}' | awk -v w=$window '$2 == w {print $1; exit}')
