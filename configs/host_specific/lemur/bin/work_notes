@@ -1,0 +1,4 @@
+#!/bin/bash
+[ -n "$TMUX" ] && tmux rename-window -t "$TMUX_PANE" work-notes
+cd /home/butla/Documents/notki/bt_2024_work_notes/
+nvim todo.md done.md notes.md misc.md processes.md system_knowledge.md writeups.md
