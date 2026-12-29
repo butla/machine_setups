@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Claude sessions
+Comment=Gives the Claude icon to the kitty windows with the class "claude-sessions"
+# GNOME finds this file by the window class: it must be the same as the file name.
+Exec=kitty --class claude-sessions
+Icon=claude-sessions
+StartupWMClass=claude-sessions
+NoDisplay=true
