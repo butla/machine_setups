@@ -1,0 +1,163 @@
+/*
+ * The style of the pages that ~/bin/spec_to_html makes.
+ *
+ * The colours are PyCharm Darcula, as in ~/.vim/colors/darcula.vim. The names are the Python roles.
+ * The string colour is the lighter one (htmlString): the usual #6a8759 is hard to read at this size.
+ */
+:root {
+  color-scheme: dark;
+  --background: #2b2b2b;
+  --foreground: #a9b7c6;
+  --gutter: #313335;
+  --separator: #555;
+  --keyword: #cc7832;
+  --function: #ffc66d;
+  --string: #8dc35b;
+  --number: #7ca8c6;
+}
+
+html {
+  background: var(--background);
+  color: var(--foreground);
+  font: 16px/1.6 system-ui, sans-serif;
+  scroll-padding-top: 1rem;
+}
+
+body {
+  max-width: none;
+  margin: 0;
+  padding: 2rem 2.5rem 5rem 19rem;
+}
+
+body > *:not(#TOC) {
+  max-width: 60rem;
+}
+
+/* Table of contents: a fixed panel on the left. */
+#TOC {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 15rem;
+  box-sizing: border-box;
+  padding: 2rem 1rem;
+  overflow: auto;
+  background: var(--gutter);
+  border-right: 1px solid var(--separator);
+  font-size: .875rem;
+  line-height: 1.4;
+}
+
+#TOC ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+#TOC ul ul {
+  padding-left: .9rem;
+}
+
+#TOC li {
+  margin: .45rem 0;
+}
+
+#TOC a {
+  color: inherit;
+  text-decoration: none;
+}
+
+#TOC a:hover {
+  color: var(--number);
+}
+
+a {
+  color: var(--number);
+}
+
+h1, h2, h3 {
+  line-height: 1.25;
+}
+
+h1, h2 {
+  color: var(--keyword);
+}
+
+h2 {
+  margin-top: 2.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--separator);
+}
+
+h3 {
+  color: var(--function);
+}
+
+table {
+  display: table;
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1rem 0;
+  font-size: .94rem;
+}
+
+/* pandoc sets column widths in the page. */
+col {
+  width: auto !important;
+}
+
+th, td {
+  border: 1px solid var(--separator);
+  padding: .45rem .7rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--gutter);
+}
+
+code {
+  color: var(--string);
+  font-family: "DejaVu Sans Mono", monospace;
+  font-size: .86em;
+  background: var(--gutter);
+  padding: .1em .3em;
+  border-radius: 3px;
+  overflow-wrap: anywhere;
+}
+
+/* No wrapping and a low line height keep ASCII wireframes aligned. */
+pre {
+  background: var(--gutter);
+  border: 1px solid var(--separator);
+  border-radius: 6px;
+  padding: 1rem;
+  overflow-x: auto;
+  line-height: 1.2;
+}
+
+pre code {
+  color: inherit;
+  padding: 0;
+  background: none;
+  font-size: 13px;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+@media (max-width: 60rem) {
+  body {
+    padding: 1rem;
+  }
+
+  #TOC {
+    position: static;
+    width: auto;
+    border: 1px solid var(--separator);
+  }
+
+  table {
+    display: block;
+    overflow-x: auto;
+  }
+}

@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# AI-generated with brief review.
+#
+# Renders Markdown files (e.g. specs that wait for a review) to HTML pages and prints their file:// URLs.
+#
+# The pages go to ~/.cache/spec_to_html/<absolute path of the source>, so a new render replaces the old page,
+# and an open tab needs only a reload. Relative links between .md files become links between the pages:
+# render the linked files too.
+#
+# Usage: spec_to_html [--open] FILE.md...
+#   --open  open each page in a tab of the default browser
+set -euo pipefail
+
+style=~/.config/spec_to_html/style.css
+output_root=~/.cache/spec_to_html
+
+open=false
+if [[ ${1:-} == --open ]]; then
+    open=true
+    shift
+fi
+if (($# == 0)); then
+    echo "Usage: spec_to_html [--open] FILE.md..." >&2
+    exit 2
+fi
+
+# The specs can have private data.
+umask 077
+install -d -m 700 "$output_root"
+
+for file in "$@"; do
+    source=$(realpath -e -- "$file")
+    page=$output_root${source%.md}.html
+    title=$(sed -nE '/^#+ /{s///p;q}' "$source")
+    mkdir -p "$(dirname "$page")"
+    pandoc -f gfm -t html5 -s --toc --toc-depth=3 -M pagetitle="${title:-$(basename "$source")}" \
+        -H <(echo "<style>$(<"$style")</style>") "$source" |
+        sed -zE 's/(<a\s+href="[^":]*)\.md(#[^"]*)?"/\1.html\2"/g' >"$page"
+    url=file://$(jq -rn --arg path "$page" '$path | split("/") | map(@uri) | join("/")')
+    echo "$url"
+    if $open; then
+        setsid -f xdg-open "$url" &>/dev/null
+    fi
+done
