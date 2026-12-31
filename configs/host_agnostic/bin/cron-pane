@@ -4,10 +4,10 @@
 # Runs a command from a systemd timer. The output goes to the systemd journal, with the job name as the identifier.
 # Read it with: journalctl -t <job name>
 #
-# Each job has one pane in the "cron-outputs" window of tmux session 0.
+# Each job has one pane in the "cron-outputs" window, which is window 0 of tmux session 1.
 # The pane follows the journal of the job for the current day, so reruns on the same day add to the same pane.
 # On a new day the pane starts again. When the window or the session is missing, the job creates it
-# (tmux_session_ensure opens a kitty window for the session).
+# (tmux_session_ensure opens a kitty window for a missing session).
 # At the end, it sends a desktop notification only if there is something to report: the text of a
 # "Changes:" line (except "none") and the indented lines below it, and the failure line of the command.
 #
@@ -20,9 +20,9 @@ set -euo pipefail
 job=$1 workdir=$2
 shift 2
 
-session=0
+session=1
 # Before the exports below, so that they do not go into the environment of the tmux server.
-~/bin/tmux_session_ensure $session
+~/bin/tmux_session_ensure 0 $session
 
 source ~/.config/zsh/work_config.zsh
 export PATH=$HOME/.local/bin:$HOME/bin:/usr/local/bin:/usr/bin:/bin
@@ -42,7 +42,7 @@ if [[ -z $pane ]]; then
         pane=$(tmux split-window -d -t $window_id -P -F '#{pane_id}' $follow)
         tmux select-layout -t $window_id tiled
     else
-        pane=$(tmux new-window -d -t "=$session:" -n $window -P -F '#{pane_id}' $follow)
+        pane=$(tmux new-window -d -b -t "=$session:0" -n $window -P -F '#{pane_id}' $follow)
         tmux set-option -w -t $pane automatic-rename off
     fi
     tmux set-option -p -t $pane @cron_job $job

@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # AI-generated with brief review.
 #
-# Opens a window in tmux session 0, with one pane for each command. The command is typed in the pane,
+# Opens a window in tmux session 1, with one pane for each command. The command is typed in the pane,
 # but not run: press Enter to run it. An old window with the same name is closed first.
 #
 # Usage: tmux_typed_commands <window name> <command>...
 set -euo pipefail
 
-session=0 window=$1
+session=1 window=$1
 shift
 
-~/bin/tmux_session_ensure $session
+~/bin/tmux_session_ensure 0 $session
 
 # The lock of cron-pane: jobs that start at the same time must not change the windows together.
 exec {lock}>"${XDG_RUNTIME_DIR:-/run/user/$UID}/cron-pane-tmux.lock"
