@@ -3,6 +3,9 @@ Description=Approve the ready MRs every 30 minutes
 # The jobs open kitty windows. GNOME sets the display variables before it reaches this target.
 PartOf=graphical-session.target
 After=graphical-session.target
+# systemd adds Before=timers.target to all timers by default.
+# That makes an ordering cycle, because graphical-session.target starts after timers.target.
+DefaultDependencies=no
 
 [Timer]
 OnCalendar=*:0/30

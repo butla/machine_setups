@@ -3,6 +3,9 @@ Description=Add the bugs without a sprint to the current sprint on work days at 
 # The jobs open kitty windows. GNOME sets the display variables before it reaches this target.
 PartOf=graphical-session.target
 After=graphical-session.target
+# systemd adds Before=timers.target to all timers by default.
+# That makes an ordering cycle, because graphical-session.target starts after timers.target.
+DefaultDependencies=no
 
 [Timer]
 OnCalendar=Mon..Fri 09:00
