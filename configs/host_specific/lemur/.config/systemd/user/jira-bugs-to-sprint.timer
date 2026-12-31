@@ -1,5 +1,8 @@
 [Unit]
 Description=Add the bugs without a sprint to the current sprint on work days at 09:00
+# The jobs open kitty windows. GNOME sets the display variables before it reaches this target.
+PartOf=graphical-session.target
+After=graphical-session.target
 
 [Timer]
 OnCalendar=Mon..Fri 09:00
@@ -7,4 +10,4 @@ OnCalendar=Mon..Fri 09:00
 Persistent=true
 
 [Install]
-WantedBy=timers.target
+WantedBy=graphical-session.target

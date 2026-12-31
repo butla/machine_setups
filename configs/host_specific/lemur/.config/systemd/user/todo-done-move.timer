@@ -1,5 +1,8 @@
 [Unit]
 Description=Move the DONE items to done.md every day at 09:00
+# The jobs open kitty windows. GNOME sets the display variables before it reaches this target.
+PartOf=graphical-session.target
+After=graphical-session.target
 
 [Timer]
 OnCalendar=*-*-* 09:00
@@ -7,4 +10,4 @@ OnCalendar=*-*-* 09:00
 Persistent=true
 
 [Install]
-WantedBy=timers.target
+WantedBy=graphical-session.target

@@ -1,5 +1,8 @@
 [Unit]
 Description=Approve the ready MRs every 30 minutes
+# The jobs open kitty windows. GNOME sets the display variables before it reaches this target.
+PartOf=graphical-session.target
+After=graphical-session.target
 
 [Timer]
 OnCalendar=*:0/30
@@ -7,4 +10,4 @@ OnCalendar=*:0/30
 Persistent=true
 
 [Install]
-WantedBy=timers.target
+WantedBy=graphical-session.target
